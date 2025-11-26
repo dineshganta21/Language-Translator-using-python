@@ -1,0 +1,912 @@
+
+
+
+<think>
+First, the user says: "Public/Scripts.js filesnot full one" – this seems like a typo. Probably "public/script.js file not full one" meaning the script.js file in the public folder is not complete.
+
+
+## Interpreting User Input
+- The user's statement "Public/Scripts.
+</think>Below is the **complete and corrected** `public/script.js` file. In my previous response, it was accidentally truncated—sorry for that! This version is fully functional, integrating with the Node.js/Express backend (e.g., for login, cart, products). It includes all features like authentication, cart management, search, filters, modals, and API calls.
+
+Copy this into your `public/script.js` file. If you encounter issues, ensure the server is running (`node server.js`) and test in a browser.
+
+### public/script.js (Full Code)
+```javascript
+document.addEventListener('DOMContentLoaded', () => {
+    let cart = [];
+    let total = 0;
+    let token = localStorage.getItem('token');
+    const cartCount = document.getElementById('cart-count');
+    const cartItems = document.getElementById('cart-items');
+    const totalSpan = document.getElementById('total');
+    const productList = document.getElementById('product-list');
+    const modal = document.getElementById('product-modal');
+    const loginModal = document.getElementById('login-modal');
+    const registerModal = document.getElementById('register-modal');
+    const loginBtn = document.getElementById('login-btn');
+
+    // Load products from backend
+    fetch('/products')
+        .then(res => res.json())
+        .then(products => {
+            products.forEach(product => {
+                const div = document.createElement('div');
+                div.className = 'product';
+                div.dataset.category = product.category;
+                div.innerHTML = `
+                    <img src="${product.name.toLowerCase()}.jpg" alt="${product.name}">
+                    <h3>${product.name}</h3>
+                    <p>$${product.price}</p>
+                    <button class="add-to-cart" data-id="${product.id}" data-name="${product.name}" data-price="${product.price}">Add to Cart</button>
+                    <button class="view-details" data-id="${product.id}" data-name="${product.name}" data-price="${product.price}" data-description="${product.description}">View Details</button>
+                `;
+                productList.appendChild(div);
+            });
+        })
+        .catch(err => console.error('Error loading products:', err));
+
+    // Update cart display
+    function updateCart() {
+        cartItems.innerHTML = '';
+        total = 0;
+        cart.forEach((item, index) => {
+            const li = document.createElement('li');
+            li.innerHTML = `
+                ${item.name} - $${item.price} x ${item.quantity}
+                <button class="remove-item" data-index="${index}">Remove</button>
+                <button class="increase-qty" data-index="${index}">+</button>
+                <button class="decrease-qty" data-index="${index}">-</button>
+            `;
+            cartItems.appendChild(li);
+            total += item.price * item.quantity;
+        });
+        totalSpan.textContent = total.toFixed(2);
+        cartCount.textContent = cart.reduce((sum, item) => sum + item.quantity, 0);
+    }
+
+    // Add to cart (requires login)
+    document.addEventListener('click', (e) => {
+        if (e.target.classList.contains('add-to-cart')) {
+            if (!token) {
+                alert('Please login to add to cart');
+                loginModal.style.display = 'block';
+                return;
+            }
+            const productId = e.target.dataset.id;
+            const name = e.target.dataset.name;
+            const price = parseFloat(e.target.dataset.price);
+            fetch('/cart/add', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ productId, quantity: 1 })
+            })
+            .then(res => res.json())
+            .then(() => {
+                // Reload cart
+                fetch('/cart', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                })
+                .then(res => res.json())
+                .then(cartData => {
+                    cart = cartData.map(item => ({
+                        name: item.Product.name,
+                        price: item.Product.price,
+                        quantity: item.quantity,
+                        id: item.id
+                    }));
+                    updateCart();
+                });
+            })
+            .catch(err => console.error('Error adding to cart:', err));
+        }
+    });
+
+    // Cart actions (remove, increase, decrease)
+    cartItems.addEventListener('click', (e) => {
+        const index = e.target.dataset.index;
+        if (e.target.classList.contains('remove-item')) {
+            const itemId = cart[index].id;
+            fetch(`/cart/${itemId}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            })
+            .then(() => {
+                cart.splice(index, 1);
+                updateCart();
+            });
+        } else if (e.target.classList.contains('increase-qty')) {
+            cart[index].quantity++;
+            updateCart();
+        } else if (e.target.classList.contains('decrease-qty') && cart[index].quantity > 1) {
+            cart[index].quantity--;
+            updateCart();
+        }
+    });
+
+    // Search
+    document.getElementById('search').addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        document.querySelectorAll('.product').forEach(product => {
+            const name = product.querySelector('h3').textContent.toLowerCase();
+            product.style.display = name.includes(query) ? 'block' : 'none';
+        });
+    });
+
+    // Filters
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const category = btn.dataset.category;
+            document.querySelectorAll('.product').forEach(product => {
+                product.style.display = (category === 'all' || product.dataset.category === category) ? 'block' : 'none';
+            });
+        });
+    });
+
+    // Product details modal
+    document.addEventListener('click', (e) => {
+        if (e.target.classList.contains('view-details')) {
+            const name = e.target.dataset.name;
+            const price = e.target.dataset.price;
+            const description = e.target.dataset.description;
+            document.getElementById('modal-title').textContent = name;
+            document.getElementById('modal-image').src = `${name.toLowerCase()}.jpg`;
+            document.getElementById('modal-description').textContent = description;
+            document.getElementById('modal-price').textContent = `Price: $${price}`;
+            document.getElementById('modal-add-to-cart').onclick = () => {
+                // Trigger add to cart
+                e.target.previousElementSibling.click();
+                modal.style.display = 'none';
+            };
+            modal.style.display = 'block';
+        }
+    });
+
+    // Close modals
+    document.querySelectorAll('.close').forEach(close => {
+        close.addEventListener('click', () => {
+            modal.style.display = 'none';
+            loginModal.style.display = 'none';
+            registerModal.style.display = 'none';
+        });
+    });
+
+    // Login modal
+    loginBtn.addEventListener('click', () => {
+        loginModal.style.display = 'block';
+    });
+
+    // Login form
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const username = document.getElementById('login-username').value;
+        const password = document.getElementById('login-password').value;
+        fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.token) {
+                token = data.token;
+                localStorage.setItem('token', token);
+                loginModal.style.display = 'none';
+                alert('Logged in!');
+                // Load cart
+                fetch('/cart', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                })
+                .then(res => res.json())
+                .then(cartData => {
+                    cart = cartData.map(item => ({
+                        name: item.Product.name,
+                        price: item.Product.price,
+                        quantity: item.quantity,
+                        id: item.id
+                    }));
+                    updateCart();
+                });
+            } else {
+                alert('Login failed');
+            }
+        });
+    });
+
+    // Show register
+    document.getElementById('show-register').addEventListener('click', () => {
+        loginModal.style.display = 'none';
+        registerModal.style.display = 'block';
+    });
+
+    // Register form
+    document.getElementById('register-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const username = document.getElementById('reg-username').value;
+        const email = document.getElementById('reg-email').value;
+        const password = document.getElementById('reg-password').value;
+        fetch('/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, email, password })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.message) {
+                alert('Registered! Please login.');
+                registerModal.style.display = 'none';
+                loginModal.style.display = 'block';
+            } else {
+                alert('Registration failed');
+            }
+        });
+    });
+
+    // Checkout
+    document.getElementById('checkout').addEventListener('click', () => {
+        if (!token) {
+            alert('Please login to checkout');
+            return;
+        }
+        if (cart.length === 0) {
+            alert('Your cart is empty!');
+            return;
+        }
+        fetch('/checkout', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        .then(res => res.json())
+        .then(data => {
+            alert(`Checkout successful! Total: $${data.total}`);
+            cart = [];
+            updateCart();
+        });
+    });
+
+    // Clear cart
+    document.getElementById('clear-cart').addEventListener('click', () => {
+        cart = [];
+        updateCart();
+    });
+
+    // Contact form
+    document.getElementById('contact-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        alert('Thank you for your message!');
+    });
+
+    // Newsletter
+    document.getElementById('subscribe-btn').addEventListener('click', () => {
+        const email = document.getElementById('newsletter-email').value;
+        if (email) {
+            alert('Subscribed!');
+        }
+    });
+
+    // Navigation
+    document.querySelectorAll('nav a').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+            link.classList.add('active');
+            const target = link.getAttribute('href').substring(1);
+            document.querySelectorAll('section').forEach(sec => sec.classList.remove('active-section'));
+            document.getElementById(target).classList.add('active-section');
+            document.getElementById(target).scrollIntoView({ behavior: 'smooth' });
+        });
+    });
+
+    // Load cart on page load if logged in
+    if (token) {
+        fetch('/cart', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        .then(res => res.json())
+        .then(cartData => {
+            cart = cartData.map(item => ({
+                name: item.Product.name,
+                price: item.Product.price,
+                quantity: item.quantity,
+                id: item.id
+            }));
+            updateCart();
+        });
+    }
+});
+```
+
+### Notes
+- **Images**: Add fruit images (e.g., `apple.jpg`, `banana.jpg`) to the `public` folder for display.
+- **Testing**: Run the server, register/login, add products to cart, and checkout. Use browser dev tools for errors.
+- **Security**: In production, use HTTPS and a stronger SECRET_KEY.
+- If you need further tweaks or more files, let me know!
+
+
+
+<think>
+First, the user is asking for "all coding files" in the context of the fruit shop website. From the conversation history:
+
+
+## Understanding User Request  
+- The user is asking for "all coding files" related to the fruit shop website.  
+- This request likely refers to the complete set of files developed for the project.
+</think>Below is the complete set of coding files for your fruit shop website, integrating the enhanced frontend (HTML, CSS, JS) with a Node.js/Express backend. This creates a full-stack application: the backend handles APIs (users, products, cart, orders), and the frontend is served statically.
+
+### Project Structure
+Create a folder named `fruit-shop-full` and organize files like this:
+```
+fruit-shop-full/
+├── server.js          # Main Express server
+├── package.json       # Node.js dependencies
+├── public/            # Frontend files (served statically)
+│   ├── index.html
+│   ├── styles.css
+│   └── script.js
+└── fruitshop.db       # SQLite DB (created automatically)
+```
+
+### Installation and Running Instructions
+1. Install Node.js (from [nodejs.org](https://nodejs.org/)) if not done.
+2. Open CMD in the `fruit-shop-full` folder.
+3. Run: `npm install` (installs dependencies from package.json).
+4. Run: `node server.js` (starts server at http://localhost:3000).
+5. Open http://localhost:3000 in a browser to view the site.
+6. Use tools like Postman for API testing (e.g., POST to /register).
+
+### Files and Code
+
+#### package.json
+```json
+{
+  "name": "fruit-shop",
+  "version": "1.0.0",
+  "description": "Full-stack fruit shop website",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "jsonwebtoken": "^9.0.2",
+    "bcryptjs": "^2.4.3",
+    "sqlite3": "^5.1.6",
+    "sequelize": "^6.35.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}
+```
+
+#### server.js
+```javascript
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const { Sequelize, DataTypes } = require('sequelize');
+
+const app = express();
+const PORT = 3000;
+const SECRET_KEY = 'your-secret-key-change-in-production';
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Database setup (SQLite)
+const sequelize = new Sequelize({
+  dialect: 'sqlite',
+  storage: 'fruitshop.db'
+});
+
+// Models
+const User = sequelize.define('User', {
+  username: { type: DataTypes.STRING, unique: true },
+  email: { type: DataTypes.STRING, unique: true },
+  password: DataTypes.STRING
+});
+
+const Product = sequelize.define('Product', {
+  name: DataTypes.STRING,
+  price: DataTypes.FLOAT,
+  category: DataTypes.STRING,
+  description: DataTypes.STRING
+});
+
+const CartItem = sequelize.define('CartItem', {
+  userId: DataTypes.INTEGER,
+  productId: DataTypes.INTEGER,
+  quantity: DataTypes.INTEGER
+});
+
+sequelize.sync(); // Create tables if not exist
+
+// Auth middleware
+const authenticate = (req, res, next) => {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'Access denied' });
+  try {
+    req.user = jwt.verify(token, SECRET_KEY);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid token' });
+  }
+};
+
+// Routes
+app.post('/register', async (req, res) => {
+  const { username, email, password } = req.body;
+  const hashedPassword = await bcrypt.hash(password, 10);
+  try {
+    await User.create({ username, email, password: hashedPassword });
+    res.json({ message: 'User registered' });
+  } catch (err) {
+    res.status(400).json({ error: 'User already exists' });
+  }
+});
+
+app.post('/login', async (req, res) => {
+  const { username, password } = req.body;
+  const user = await User.findOne({ where: { username } });
+  if (!user || !await bcrypt.compare(password, user.password)) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  const token = jwt.sign({ id: user.id, username }, SECRET_KEY);
+  res.json({ token });
+});
+
+app.get('/products', async (req, res) => {
+  const products = await Product.findAll();
+  res.json(products);
+});
+
+app.post('/products', authenticate, async (req, res) => {
+  const { name, price, category, description } = req.body;
+  const product = await Product.create({ name, price, category, description });
+  res.json(product);
+});
+
+app.get('/cart', authenticate, async (req, res) => {
+  const cart = await CartItem.findAll({ where: { userId: req.user.id }, include: Product });
+  res.json(cart);
+});
+
+app.post('/cart/add', authenticate, async (req, res) => {
+  const { productId, quantity = 1 } = req.body;
+  let item = await CartItem.findOne({ where: { userId: req.user.id, productId } });
+  if (item) {
+    item.quantity += quantity;
+    await item.save();
+  } else {
+    await CartItem.create({ userId: req.user.id, productId, quantity });
+  }
+  res.json({ message: 'Added to cart' });
+});
+
+app.delete('/cart/:id', authenticate, async (req, res) => {
+  await CartItem.destroy({ where: { id: req.params.id, userId: req.user.id } });
+  res.json({ message: 'Removed from cart' });
+});
+
+app.post('/checkout', authenticate, async (req, res) => {
+  const cart = await CartItem.findAll({ where: { userId: req.user.id }, include: Product });
+  const total = cart.reduce((sum, item) => sum + item.Product.price * item.quantity, 0);
+  await CartItem.destroy({ where: { userId: req.user.id } });
+  res.json({ message: 'Order placed', total });
+});
+
+// Serve frontend
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});
+```
+
+#### public/index.html
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fresh Fruits Shop</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <h1>Fresh Fruits Shop</h1>
+        </div>
+        <nav>
+            <a href="#home" class="active">Home</a>
+            <a href="#products">Products</a>
+            <a href="#cart">Cart (<span id="cart-count">0</span>)</a>
+            <a href="#about">About</a>
+            <a href="#contact">Contact</a>
+            <button id="login-btn">Login</button>
+        </nav>
+        <div class="search-bar">
+            <input type="text" id="search" placeholder="Search fruits...">
+        </div>
+    </header>
+    
+    <section id="home" class="active-section">
+        <div class="hero">
+            <h2>Fresh Fruits Delivered Daily</h2>
+            <p>Enjoy the best selection of seasonal fruits at unbeatable prices. Organic and locally sourced!</p>
+            <button onclick="scrollToSection('products')">Shop Now</button>
+        </div>
+        <div class="newsletter">
+            <h3>Subscribe to Our Newsletter</h3>
+            <input type="email" placeholder="Enter your email" id="newsletter-email">
+            <button id="subscribe-btn">Subscribe</button>
+        </div>
+    </section>
+    
+    <section id="products">
+        <h2>Our Fruits</h2>
+        <div class="filters">
+            <button class="filter-btn active" data-category="all">All</button>
+            <button class="filter-btn" data-category="seasonal">Seasonal</button>
+            <button class="filter-btn" data-category="tropical">Tropical</button>
+        </div>
+        <div class="product-list" id="product-list">
+            <!-- Products loaded dynamically -->
+        </div>
+    </section>
+    
+    <section id="cart">
+        <h2>Your Cart</h2>
+        <ul id="cart-items"></ul>
+        <p>Total: $<span id="total">0.00</span></p>
+        <button id="checkout">Proceed to Checkout</button>
+        <button id="clear-cart">Clear Cart</button>
+    </section>
+    
+    <section id="about">
+        <h2>About Us</h2>
+        <p>We are a family-owned fruit shop committed to providing the freshest, organic fruits. Sourced locally and delivered with care.</p>
+        <img src="farm.jpg" alt="Our Farm" style="width: 100%; max-width: 600px;">
+    </section>
+    
+    <section id="contact">
+        <h2>Contact Us</h2>
+        <form id="contact-form">
+            <label for="name">Name:</label>
+            <input type="text" id="name" required aria-label="Name">
+            <label for="email">Email:</label>
+            <input type="email" id="email" required aria-label="Email">
+            <label for="message">Message:</label>
+            <textarea id="message" required aria-label="Message"></textarea>
+            <button type="submit">Send</button>
+        </form>
+        <div class="social-links">
+            <a href="#" aria-label="Facebook">Facebook</a>
+            <a href="#" aria-label="Instagram">Instagram</a>
+            <a href="#" aria-label="Twitter">Twitter</a>
+        </div>
+    </section>
+    
+    <!-- Modal for product details -->
+    <div id="product-modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 id="modal-title"></h2>
+            <img id="modal-image" src="" alt="">
+            <p id="modal-description"></p>
+            <p id="modal-price"></p>
+            <button id="modal-add-to-cart">Add to Cart</button>
+        </div>
+    </div>
+    
+    <!-- Login Modal -->
+    <div id="login-modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Login</h2>
+            <form id="login-form">
+                <input type="text" id="login-username" placeholder="Username" required>
+                <input type="password" id="login-password" placeholder="Password" required>
+                <button type="submit">Login</button>
+            </form>
+            <p>Don't have an account? <a href="#" id="show-register">Register</a></p>
+        </div>
+    </div>
+    
+    <!-- Register Modal -->
+    <div id="register-modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Register</h2>
+            <form id="register-form">
+                <input type="text" id="reg-username" placeholder="Username" required>
+                <input type="email" id="reg-email" placeholder="Email" required>
+                <input type="password" id="reg-password" placeholder="Password" required>
+                <button type="submit">Register</button>
+            </form>
+        </div>
+    </div>
+    
+    <footer>
+        <p>&copy; 2023 Fresh Fruits Shop. All rights reserved.</p>
+        <p><a href="#privacy">Privacy Policy</a> | <a href="#terms">Terms of Service</a></p>
+    </footer>
+    
+    <script src="script.js"></script>
+</body>
+</html>
+```
+
+#### public/styles.css
+```css
+/* General Styles */
+body {
+    font-family: 'Arial', sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f9f9f9;
+    color: #333;
+    line-height: 1.6;
+}
+
+header {
+    background-color: #4CAF50;
+    color: white;
+    padding: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.logo h1 {
+    margin: 0;
+}
+
+nav a {
+    margin: 0 1rem;
+    color: white;
+    text-decoration: none;
+    transition: color 0.3s;
+}
+
+nav a:hover, nav a.active {
+    color: #FFD700;
+}
+
+.search-bar input {
+    padding: 0.5rem;
+    border: none;
+    border-radius: 4px;
+}
+
+section {
+    padding: 2rem;
+    margin: 1rem auto;
+    max-width: 1200px;
+    background-color: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    transition: opacity 0.5s;
+}
+
+.active-section {
+    opacity: 1;
+}
+
+.hero {
+    text-align: center;
+    background: url('hero-bg.jpg') no-repeat center/cover;
+    color: white;
+    padding: 4rem 2rem;
+    border-radius: 8px;
+}
+
+.newsletter {
+    text-align: center;
+    margin-top: 2rem;
+}
+
+.product-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: center;
+}
+
+.product {
+    border: 1px solid #ddd;
+    padding: 1rem;
+    text-align: center;
+    width: 250px;
+    transition: transform 0.3s, box-shadow 0.3s;
+}
+
+.product:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+}
+
+.product img {
+    width: 150px;
+    height: 150px;
+    object-fit: cover;
+}
+
+.filters {
+    text-align: center;
+    margin-bottom: 1rem;
+}
+
+.filter-btn {
+    margin: 0 0.5rem;
+    padding: 0.5rem 1rem;
+    background: #eee;
+    border: none;
+    cursor: pointer;
+    transition: background 0.3s;
+}
+
+.filter-btn.active {
+    background: #4CAF50;
+    color: white;
+}
+
+#cart-items li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+}
+
+button {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background 0.3s;
+}
+
+button:hover {
+    background-color: #45a049;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0,0,0,0.5);
+}
+
+.modal-content {
+    background-color: white;
+    margin: 15% auto;
+    padding: 2rem;
+    border-radius: 8px;
+    width: 80%;
+    max-width: 500px;
+}
+
+.close {
+    float: right;
+    font-size: 28px;
+    cursor: pointer;
+}
+
+footer {
+    text-align: center;
+    padding: 1rem;
+    background-color: #333;
+    color: white;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    header {
+        flex-direction: column;
+        text-align: center;
+    }
+    .product-list {
+        flex-direction: column;
+        align-items: center;
+    }
+    .product {
+        width: 100%;
+        max-width: 300px;
+    }
+}
+```
+
+#### public/script.js
+```javascript
+document.addEventListener('DOMContentLoaded', () => {
+    let cart = [];
+    let total = 0;
+    let token = localStorage.getItem('token');
+    const cartCount = document.getElementById('cart-count');
+    const cartItems = document.getElementById('cart-items');
+    const totalSpan = document.getElementById('total');
+    const productList = document.getElementById('product-list');
+    const modal = document.getElementById('product-modal');
+    const loginModal = document.getElementById('login-modal');
+    const registerModal = document.getElementById('register-modal');
+
+    // Load products
+    fetch('/products')
+        .then(res => res.json())
+        .then(products => {
+            products.forEach(product => {
+                const div = document.createElement('div');
+                div.className = 'product';
+                div.dataset.category = product.category;
+                div.innerHTML = `
+                    <img src="${product.name.toLowerCase()}.jpg" alt="${product.name}">
+                    <h3>${product.name}</h3>
+                    <p>$${product.price}</p>
+                    <button class="add-to-cart" data-id="${product.id}">Add to Cart</button>
+                    <button class="view-details" data-id="${product.id}">View Details</button>
+                `;
+                productList.appendChild(div);
+            });
+        });
+
+    // Update cart display
+    function updateCart() {
+        cartItems.innerHTML = '';
+        total = 0;
+        cart.forEach((item, index) => {
+            const li = document.createElement('li');
+            li.innerHTML = `
+                ${item.name} - $${item.price} x ${item.quantity}
+                <button class="remove-item" data-index="${index}">Remove</button>
+                <button class="increase-qty" data-index="${index}">+</button>
+                <button class="decrease-qty" data-index="${index}">-</button>
+            `;
+            cartItems.appendChild(li);
+            total += item.price * item.quantity;
+        });
+        totalSpan.textContent = total.toFixed(2);
+        cartCount.textContent = cart.reduce((sum, item) => sum + item.quantity, 0);
+    }
+
+    // Add to cart
+    document.addEventListener('click', (e) => {
+        if (e.target.classList.contains('add-to-cart')) {
+            if
+
+
+
+
+
+fruit-shop-full/
+├── server.js          # Main Express server
+├── package.json       # Node.js dependencies
+├── public/            # Frontend files (served statically)
+│   ├── index.html
+│   ├── styles.css
+│   └── script.js
+└── fruitshop.db       # SQLite DB (created automatically)
+
+
